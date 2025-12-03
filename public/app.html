@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Arquivos</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #111827;
+        --accent: #10b981;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --border: #1f2937;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        background: radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.08), transparent 25%),
+          radial-gradient(circle at 80% 10%, rgba(59, 130, 246, 0.08), transparent 25%),
+          var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 32px;
+      }
+      .card {
+        width: min(960px, 100%);
+        background: linear-gradient(145deg, rgba(17, 24, 39, 0.9), rgba(17, 24, 39, 0.7));
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(6px);
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      h1 { margin: 0; font-size: 1.4rem; letter-spacing: 0.3px; }
+      .muted { color: var(--muted); font-size: 0.95rem; }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        background: var(--panel);
+        border: 1px dashed var(--border);
+        border-radius: 12px;
+        padding: 14px;
+      }
+      input[type="file"] { flex: 1; color: var(--text); }
+      button {
+        background: linear-gradient(120deg, #10b981, #0ea5e9);
+        border: none;
+        color: #0b1021;
+        font-weight: 700;
+        padding: 10px 16px;
+        border-radius: 10px;
+        cursor: pointer;
+        box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);
+        transition: transform 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+      }
+      button:hover { transform: translateY(-1px); box-shadow: 0 10px 28px rgba(14, 165, 233, 0.4); }
+      button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; box-shadow: none; }
+      table { width: 100%; border-collapse: collapse; margin-top: 18px; }
+      th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.95rem; }
+      th { color: var(--muted); font-weight: 600; }
+      .row { background: rgba(255, 255, 255, 0.01); }
+      .row:hover { background: rgba(255, 255, 255, 0.03); }
+      .status { margin-top: 10px; font-size: 0.9rem; }
+      .pill {
+        padding: 6px 10px; border-radius: 999px;
+        background: rgba(16, 185, 129, 0.12); color: #34d399; font-weight: 600; font-size: 0.85rem;
+      }
+      .actions a, .actions button {
+        color: #38bdf8; text-decoration: none; font-weight: 600; background: none; border: none; cursor: pointer;
+      }
+      .actions button { color: #f87171; }
+      @media (max-width: 640px) {
+        header { flex-direction: column; align-items: flex-start; }
+        form { flex-direction: column; align-items: stretch; }
+        input[type="file"] { width: 100%; }
+        button { width: 100%; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <header>
+        <div>
+          <h1>Meus arquivos</h1>
+          <div class="muted">Envie, baixe ou exclua seus arquivos (escopo por usuário).</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <div class="pill" id="statusPill">Pronto</div>
+          <button id="logoutBtn" style="background: #ef4444; color: white;">Sair</button>
+        </div>
+      </header>
+
+      <form id="uploadForm">
+        <input type="file" id="fileInput" name="file" required />
+        <button type="submit" id="uploadBtn">Enviar</button>
+      </form>
+      <div class="status" id="message"></div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Arquivo</th>
+            <th>Tamanho</th>
+            <th>Modificado</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="fileTableBody"></tbody>
+      </table>
+    </div>
+
+    <script>
+      const token = localStorage.getItem("token");
+      const username = localStorage.getItem("username");
+      if (!token) {
+        window.location.href = "/auth.html";
+      }
+
+      const fileInput = document.getElementById("fileInput");
+      const uploadBtn = document.getElementById("uploadBtn");
+      const message = document.getElementById("message");
+      const tableBody = document.getElementById("fileTableBody");
+      const statusPill = document.getElementById("statusPill");
+      const logoutBtn = document.getElementById("logoutBtn");
+
+      const formatBytes = (bytes) => {
+        if (bytes === 0 || bytes === undefined) return "-";
+        const sizes = ["B", "KB", "MB", "GB"];
+        const i = Math.floor(Math.log(bytes) / Math.log(1024));
+        return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${sizes[i]}`;
+      };
+
+      logoutBtn.addEventListener("click", () => {
+        localStorage.removeItem("token");
+        localStorage.removeItem("username");
+        window.location.href = "/auth.html";
+      });
+
+      async function loadFiles() {
+        statusPill.textContent = "Carregando...";
+        statusPill.style.background = "rgba(59,130,246,0.12)";
+        statusPill.style.color = "#60a5fa";
+        try {
+          const res = await fetch("/files", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const data = await res.json();
+          tableBody.innerHTML = "";
+          (data.files || []).forEach((file) => {
+            const tr = document.createElement("tr");
+            tr.className = "row";
+            const date = file.lastModified ? new Date(file.lastModified).toLocaleString() : "-";
+            tr.innerHTML = `
+              <td>${file.key}</td>
+              <td>${formatBytes(file.size)}</td>
+              <td>${date}</td>
+              <td class="actions">
+                <a href="#" data-download="${file.key}">Download</a> |
+                <button data-delete="${file.key}">Excluir</button>
+              </td>
+            `;
+            tableBody.appendChild(tr);
+          });
+          attachActions();
+          statusPill.textContent = `Pronto${username ? " - " + username : ""}`;
+          statusPill.style.background = "rgba(16,185,129,0.12)";
+          statusPill.style.color = "#34d399";
+        } catch (err) {
+          statusPill.textContent = "Erro";
+          statusPill.style.background = "rgba(239,68,68,0.12)";
+          statusPill.style.color = "#f87171";
+          message.textContent = "Falha ao carregar lista.";
+        }
+      }
+
+      function attachActions() {
+        tableBody.querySelectorAll("a[data-download]").forEach((a) => {
+          a.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            const key = a.getAttribute("data-download");
+            const url = `/files/${encodeURIComponent(key)}`;
+            fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+              .then(async (res) => {
+                if (!res.ok) throw new Error("Download falhou");
+                const blob = await res.blob();
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(blob);
+                link.download = key;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+              })
+              .catch(() => {
+                message.textContent = "Erro ao baixar arquivo.";
+              });
+          });
+        });
+
+        tableBody.querySelectorAll("button[data-delete]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const key = btn.getAttribute("data-delete");
+            if (!confirm(`Excluir '${key}'?`)) return;
+            try {
+              const res = await fetch(`/files/${encodeURIComponent(key)}`, {
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${token}` },
+              });
+              if (!res.ok) throw new Error("Falha ao excluir");
+              message.textContent = "Arquivo removido.";
+              loadFiles();
+            } catch (err) {
+              message.textContent = "Erro ao excluir arquivo.";
+            }
+          });
+        });
+      }
+
+      document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const file = fileInput.files[0];
+        if (!file) return;
+        uploadBtn.disabled = true;
+        message.textContent = "Enviando...";
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+          const res = await fetch("/upload", {
+            method: "POST",
+            body: formData,
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!res.ok) throw new Error("Upload falhou");
+          message.textContent = "Upload concluído ✅";
+          fileInput.value = "";
+          await loadFiles();
+        } catch (err) {
+          message.textContent = "Erro ao enviar arquivo.";
+        } finally {
+          uploadBtn.disabled = false;
+        }
+      });
+
+      loadFiles();
+    </script>
+  </body>
+</html>

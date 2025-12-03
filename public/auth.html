@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Autenticação</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #111827;
+        --accent: #10b981;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --border: #1f2937;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        background: radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.08), transparent 25%),
+          radial-gradient(circle at 80% 10%, rgba(59, 130, 246, 0.08), transparent 25%),
+          var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 32px;
+      }
+      .card {
+        width: min(420px, 100%);
+        background: linear-gradient(145deg, rgba(17, 24, 39, 0.9), rgba(17, 24, 39, 0.7));
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(6px);
+      }
+      h1 { margin: 0 0 4px 0; font-size: 1.5rem; }
+      .muted { color: var(--muted); margin-bottom: 18px; }
+      label { display: block; margin-bottom: 6px; color: var(--muted); }
+      input {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--text);
+        margin-bottom: 12px;
+      }
+      button {
+        width: 100%;
+        background: linear-gradient(120deg, #10b981, #0ea5e9);
+        border: none;
+        color: #0b1021;
+        font-weight: 700;
+        padding: 12px;
+        border-radius: 10px;
+        cursor: pointer;
+        box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);
+        transition: transform 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+        margin-bottom: 10px;
+      }
+      button:hover { transform: translateY(-1px); box-shadow: 0 10px 28px rgba(14, 165, 233, 0.4); }
+      .alt-btn { background: linear-gradient(120deg, #6366f1, #0ea5e9); color: white; }
+      .status { font-size: 0.95rem; min-height: 20px; }
+      a { color: #38bdf8; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Entrar</h1>
+      <div class="muted">Autentique para enviar/listar seus arquivos.</div>
+      <label for="username">Usuário</label>
+      <input id="username" type="text" placeholder="ex: joao" />
+      <label for="password">Senha</label>
+      <input id="password" type="password" placeholder="•••••••" />
+      <button id="btnLogin">Login</button>
+      <button id="btnRegister" class="alt-btn" type="button">Registrar</button>
+      <div class="status" id="authMsg"></div>
+    </div>
+
+    <script>
+      const usernameInput = document.getElementById("username");
+      const passwordInput = document.getElementById("password");
+      const authMsg = document.getElementById("authMsg");
+      const btnLogin = document.getElementById("btnLogin");
+      const btnRegister = document.getElementById("btnRegister");
+
+      async function auth(action) {
+        const username = usernameInput.value.trim();
+        const password = passwordInput.value.trim();
+        if (!username || !password) {
+          authMsg.textContent = "Informe usuário e senha.";
+          return;
+        }
+        authMsg.textContent = action === "register" ? "Registrando..." : "Autenticando...";
+        try {
+          const res = await fetch(`/auth/${action}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Erro");
+          if (data.token) {
+            localStorage.setItem("token", data.token);
+            localStorage.setItem("username", username);
+            window.location.href = "/app.html";
+            return;
+          }
+          authMsg.textContent = data.message || "OK";
+        } catch (err) {
+          authMsg.textContent = `Falha: ${err.message}`;
+        }
+      }
+
+      btnLogin.addEventListener("click", () => auth("login"));
+      btnRegister.addEventListener("click", () => auth("register"));
+
+      // se já tiver token, vai direto
+      const existing = localStorage.getItem("token");
+      if (existing) window.location.href = "/app.html";
+    </script>
+  </body>
+</html>
